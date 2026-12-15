@@ -1,0 +1,9 @@
+# Kisisel ayarlar ve uretilen dosyalar
+__pycache__/
+*.pyc
+build/
+dist/
+*.spec
+hata_gunlugu.txt
+ayarlar.json
+*.zip
