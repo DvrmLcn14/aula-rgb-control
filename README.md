@@ -1,5 +1,9 @@
 # Aula RGB Control — Aula WIN60 HE / WIN68 HE / PRO
 
+[![Release](https://img.shields.io/github/v/release/DvrmLcn14/aula-rgb-control)](https://github.com/DvrmLcn14/aula-rgb-control/releases)
+[![İndirmeler](https://img.shields.io/github/downloads/DvrmLcn14/aula-rgb-control/total)](https://github.com/DvrmLcn14/aula-rgb-control/releases)
+[![Lisans: MIT](https://img.shields.io/badge/Lisans-MIT-yellow.svg)](LICENSE)
+
 Aula klavyeleri için Windows RGB kontrol uygulaması. On yedi canlı efekt:
 
 ## İndir (exe, Python gerekmez)
