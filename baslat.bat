@@ -8,7 +8,21 @@ if not defined PY where py >nul 2>nul && set "PY=py"
 if not defined PY where python >nul 2>nul && set "PY=python"
 if not defined PY goto :no_python
 echo Python bulundu: %PY%
-"%PY%" tus_isigi.py
+echo.
+echo  ==========================================
+echo   Aula RGB Control
+echo  ==========================================
+echo   1 - Klavye isik kontrolu (tus_isigi)
+echo   2 - OpenRGB koprusu (openrgb_sdk)
+echo.
+set "SECIM="
+set /p "SECIM=Secim [1/2, varsayilan 1]: "
+if not defined SECIM set "SECIM=1"
+if "%SECIM%"=="2" (
+  "%PY%" openrgb_sdk.py
+) else (
+  "%PY%" tus_isigi.py
+)
 if errorlevel 1 (
   echo.
   echo Uygulama bir hatayla kapandi. Yukaridaki hata metnini/fotografini gonder.

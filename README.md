@@ -4,7 +4,7 @@
 [![İndirmeler](https://img.shields.io/github/downloads/DvrmLcn14/aula-rgb-control/total)](https://github.com/DvrmLcn14/aula-rgb-control/releases)
 [![Lisans: MIT](https://img.shields.io/badge/Lisans-MIT-yellow.svg)](LICENSE)
 
-Aula klavyeleri için Windows RGB kontrol uygulaması. On yedi canlı efekt:
+Aula klavyeleri için Windows RGB kontrol uygulaması. On dokuz canlı efekt:
 
 ## İndir (exe, Python gerekmez)
 
@@ -78,6 +78,13 @@ pip install numpy SoundCard
 - **Yıldızlı Gece:** Tuşlar arasında rastgele yıldız parlamaları
   oluşur; bazı tuşlar aniden parlayıp yavaşça söner. Koyu mavi ve
   mor tonları kullanılır.
+- **Disko 1:** Her tuş farklı renkte yanar ve tüm renkler sürekli
+  döner; komşu tuşlar asla aynı renkte değildir. Dönüş hızı
+  "Disko hızı" kaydırıcısından ayarlanır.
+- **Disko 2:** Klavye tamamen beyaz yanar. Bastığın tuş disko
+  gibi hızlı renk değiştirir ve bıraktıktan sonra 5 saniye devam
+  edip beyaza döner. Birden çok tuş aynı anda diskoda olabilir.
+  Renk dönüş hızı "Disko hızı" kaydırıcısından ayarlanır.
 
 ## Desteklenen klavyeler
 
@@ -118,6 +125,22 @@ Her aile kendi protokolünü gerektirir; protokoller tek tek
 `cihazlar.py`/`hfd_cihazlar.py` dosyalarına profil tanımlamaktan
 ibaret olacak şekilde tasarlandı.
 
+## OpenRGB köprüsü (isteğe bağlı)
+
+Klavyeyi OpenRGB ekosistemine açar (OpenRGB ve ona bağlanan programlar
+per-key renk gönderebilir):
+
+```
+python openrgb_sdk.py
+```
+
+- OpenRGB açıkken: **Settings → SDK Server → istemci ekle**: `127.0.0.1:6743`
+  (OpenRGB'nin kendi SDK sunucusu 6742'yi kullanır; köprü 6743'te dinler,
+  `--port` ile değiştirilebilir.)
+- Aula Hub kapalı olmalı; `tus_isigi.py` ile aynı anda çalıştırmayın.
+- Klavye OpenRGB'de `Aula WIN60 HE` gibi bir cihaz olarak görünür: matrix
+  bölgesi, her tuş bir LED.
+
 ## Nasıl çalıştırılır?
 
 1. Klavyeyi **USB kabloyla** bağla (WIN60 HE kablolu modeldir).
@@ -138,7 +161,7 @@ ibaret olacak şekilde tasarlandı.
 
 ## Ayarlar
 
-- **Efekt:** "Tuş", "Kara Delik", "Matrix", "WPM", "Sıvı", "EQ", "Bas Dalgası", "Bölünme", "Araba", "Rastgele Renk", "Gelişmiş Dalga", "Aurora", "Meteor Yağmuru", "Renkli Nefes", "Alev", "Ses Tepkisi" ya da "Yıldızlı Gece".
+- **Efekt:** "Tuş", "Kara Delik", "Matrix", "WPM", "Sıvı", "EQ", "Bas Dalgası", "Bölünme", "Araba", "Rastgele Renk", "Gelişmiş Dalga", "Aurora", "Meteor Yağmuru", "Renkli Nefes", "Alev", "Ses Tepkisi", "Yıldızlı Gece", "Disko 1" veya "Disko 2".
 - **Parlaklık:** Tuş ışığının şiddeti.
 - **Tuş rengi:** "Gökkuşağı" her basışta başka renk verir; "Sabit renk" seçtiğin rengi kullanır.
 
@@ -166,6 +189,9 @@ korkma.
   (yukarıdaki bölüme bak). `baslat.bat` artık hatayı konsolda gösterir;
   hata metnini / `hata_gunlugu.txt` dosyasını gönder.
 - **"Klavye bulunamadı"** yazıyorsa: kabloyu kontrol et, Aula Hub'ın kapalı
-  olduğundan emin ol, uygulamayı kapatıp yeniden BAŞLAT'a bas.
+  olduğundan emin ol, uygulamayı kapatıp yeniden BAŞLAT'a bas. Uygulama bu
+  durumda bağlı HID cihazlarının listesini (VID/PID/usagePage) klasördeki
+  `hata_gunlugu.txt` dosyasına yazar; bu dosyayı bize gönder, yeni model
+  desteğini ona göre ekleyelim.
 - **Yanlış tuş yanıyor gibi hissedersen:** Klavye düzenini (Q/F, Türkçe/İngilizce)
   Aula Hub'dan "varsayılan"a çekip tekrar dene.

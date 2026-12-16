@@ -1,0 +1,47 @@
+# F75 "Klavye Bulunamadı" Şikayeti - Çözüm Raporu
+
+## Şikayet
+Aula F75 (düz/mekanik F75) kullanıcısı: klavye kabloyla bağlı, Aula Hub kapalı
+ama uygulama "Klavye bulunamadı" diyor.
+
+## Kök neden (bulundu ve düzeltildi)
+`bytech_cihazlar.py` içindeki F75 profili yanlış VID ile tanımlanmıştı:
+
+| Alan | Hatalı değer | Doğru değer (Aula Hub'dan) |
+|------|-------------|---------------------------|
+| VID (kablolu) | 0x2582 | **0x258A** |
+
+Aula Hub kurulumunun `app.asar` arşivindeki cihaz tablosunda düz F75 kaydı:
+- **F75 kablolu**: `vId: 9610 (0x258A)`, `pId: 268 (0x010C)`,
+  `usagePage: 0xFF00`, `usage: 1`
+- **F75 2.4G alıcı**: `vId: 13652 (0x3554)`, `pId: 64009 (0xFA09)`,
+  `usagePage: 0xFF02`, `usage: 2`
+- Model UUID: `3298534883533` (F75/F87 ayrımı UUID ile yapılır)
+
+Yanlış VID yüzünden F75 hiçbir zaman eşleşmiyordu.
+
+## Yapılan düzeltmeler (`bytech_cihazlar.py`)
+1. F75 kablolu profil VID: `0x2582 -> 0x258A`
+2. Yeni profil: **Aula F75 (2.4G Alıcı)** `3554:FA09`, usagePage 0xFF02 usage 2
+3. `BYTECH_PROFILLER` iki profili içeriyor
+
+## Teşhis iyileştirmesi (önceki turdan)
+- `aula_hid.py`: `hid_cihazlarini_listele()` - bağlı HID arayüzlerinin VID/PID/
+  usagePage/usage/ürün listesi.
+- `tus_isigi.py`: "Klavye bulunamadı" durumunda liste `hata_gunlugu.txt`'ye
+  yazılır; tanıdık Aula VID'i olan ama desteklenmeyen cihazlar
+  "<= AULA CİHAZI (desteklenmiyor)" ile işaretlenir.
+- `README.md`: sorun giderme notu eklendi.
+
+## Doğrulama
+- 36 profil yükleniyor; F75 kablolu (258A:010C) ve F75 alıcı (3554:FA09) listede.
+- Bu makinede gerçek cihaz testi: WIN 60 HE hâlâ sorunsuz tanınıyor
+  `[('Aula WIN60 HE', 64, 64)]` (regresyon yok).
+- `py_compile` temiz.
+
+## Notlar
+- F75 HE (Hall Effect) için kimlikler de Aula Hub'dan doğrulandı ve zaten
+  eşleşiyordu: kablolu `38A6:2729` / `38A6:2742` (usagePage 0xFF68 usage 97),
+  dongle `C549:FEFE` (usagePage 0xFF60) - dongle profili ileride eklenebilir.
+- Kullanıcı gerçek F75 ile test edip `hata_gunlugu.txt` gönderirse sonuç
+  doğrulanabilir.

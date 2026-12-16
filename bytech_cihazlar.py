@@ -187,11 +187,23 @@ BYTECH_MODELLER = {
 
 BYTECH_PROFIL = {
     "ad": "Aula F75",
-    "vid": 0x2582, "pid": 0x010C,
+    # Aula Hub cihaz tablosundan dogrulandi: F75 kablolu VID=0x258A PID=0x010C
+    # (onceden yanlislikla 0x2582 yaziliydi ve F75 hic bulunamiyordu)
+    "vid": 0x258A, "pid": 0x010C,
     "usage_page": 0xFF00, "usage": 1,
     "urun": "",
     "protokol": "bytech",
     "yerlesim": F75_YERLESIM,
 }
 
-BYTECH_PROFILLER = [BYTECH_PROFIL]
+BYTECH_F75_WIRELESS_PROFIL = {
+    "ad": "Aula F75 (2.4G Alıcı)",
+    # Aula Hub: "2.4G Wireless Receiver" VID=0x3554 PID=0xFA09 usagePage=0xFF02
+    "vid": 0x3554, "pid": 0xFA09,
+    "usage_page": 0xFF02, "usage": 2,
+    "urun": "",
+    "protokol": "bytech",
+    "yerlesim": F75_YERLESIM,
+}
+
+BYTECH_PROFILLER = [BYTECH_PROFIL, BYTECH_F75_WIRELESS_PROFIL]

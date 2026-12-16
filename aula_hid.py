@@ -255,6 +255,66 @@ def cihaz_yolu_bul(profil=None):
     return (yol, out_len, in_len)
 
 
+def hid_cihazlarini_listele():
+    """Bagli tum HID arayuzlerini listeler: teshis amacli.
+
+    Donus: [{"vid", "pid", "urun", "usage_page", "usage"}, ...]
+    "Klavye bulunamadi" sikayetlerinde kullanicinin cihaz kimligini
+    (VID/PID) ogrenmek icin kullanilir.
+    """
+    sonuc = []
+    guid = GUID()
+    hid.HidD_GetHidGuid(byref(guid))
+    info = setupapi.SetupDiGetClassDevsW(byref(guid), None, None, 0x12)
+    i = 0
+    try:
+        while True:
+            d = SP_DEVICE_INTERFACE_DATA()
+            d.cbSize = ctypes.sizeof(d)
+            if not setupapi.SetupDiEnumDeviceInterfaces(info, None, byref(guid), i, byref(d)):
+                break
+            i += 1
+            gerekli = ctypes.c_uint32(0)
+            setupapi.SetupDiGetDeviceInterfaceDetailW(info, byref(d), None, 0, byref(gerekli), None)
+            if not gerekli.value:
+                continue
+            buf = ctypes.create_string_buffer(gerekli.value)
+            ctypes.c_uint32.from_buffer(buf).value = 8 if ctypes.sizeof(c_void_p) == 8 else 6
+            if not setupapi.SetupDiGetDeviceInterfaceDetailW(info, byref(d), buf, gerekli, None, None):
+                continue
+            yol = ctypes.wstring_at(ctypes.addressof(buf) + 4)
+
+            h = _ac(yol, 0)
+            if h is None:
+                continue
+            try:
+                att = HIDD_ATTRIBUTES()
+                att.Size = ctypes.sizeof(att)
+                if not hid.HidD_GetAttributes(h, byref(att)):
+                    continue
+                urun = _urun_adi(h)
+                pre = c_void_p()
+                if not hid.HidD_GetPreparsedData(h, byref(pre)):
+                    continue
+                try:
+                    caps = HIDP_CAPS()
+                    hid.HidP_GetCaps(pre, byref(caps))
+                finally:
+                    hid.HidD_FreePreparsedData(pre)
+                sonuc.append({
+                    "vid": att.VendorID,
+                    "pid": att.ProductID,
+                    "urun": urun,
+                    "usage_page": caps.UsagePage,
+                    "usage": caps.Usage,
+                })
+            finally:
+                kernel32.CloseHandle(h)
+    finally:
+        setupapi.SetupDiDestroyDeviceInfoList(info)
+    return sonuc
+
+
 class AulaWin60:
     """RLW protokollu Aula klavyelerine (WIN60 HE / WIN68 HE) renk gonderir,
     ayarlarini okur. Profil verilmezse bagli klavyeyi otomatik bulur.

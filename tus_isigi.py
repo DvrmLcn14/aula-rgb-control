@@ -1,5 +1,5 @@
 """
-AULA RGB CONTROL v2.6 - Aula klavyeleri icin on yedi efekt:
+AULA RGB CONTROL v2.9 - Aula klavyeleri icin on dokuz efekt:
   1) TUS: sadece bastigin tus yanar, birakinca sonerek kaybolur.
   2) KARA DELIK: bastigin tus cekim merkezi olur; cevresindeki isiklar
      halkalar halinde o tusa dogru daralip icine duser, merkezde parlak
@@ -41,6 +41,8 @@ AULA RGB CONTROL v2.6 - Aula klavyeleri icin on yedi efekt:
      guclenir, ritme gore renk degisir.
   17) YILDIZLI GECE: koyu mavi/mor gecede rastgele tuslar aniden parlar,
      sonra yavasca soner (yildiz parlamasi).
+  18) DISKO 1: her tus farkli renk, surekli renk degisi.
+  19) DISKO 2: klavke tamamen beyaz; basilan tuslar 5 sn boyunca disko.
 
 DALGA uygulamasinin (Apex 3 TKL dalga efekti) Aula WIN60 HE uyarlamasi.
 
@@ -69,7 +71,8 @@ import tkinter as tk
 from collections import deque
 from tkinter import colorchooser
 
-from aula_hid import MAX_TUS, MOD_OZEL, AulaWin60, klavye_bul
+from aula_hid import (MAX_TUS, MOD_OZEL, AulaWin60, hid_cihazlarini_listele,
+                     klavye_bul)
 from ses_motoru import SesMotoru
 
 SURUM = "v2.9"
@@ -78,9 +81,10 @@ KLASOR = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else o
 AYAR_DOSYASI = os.path.join(KLASOR, "ayarlar.json")
 
 VARSAYILAN = {
-    "efekt": "tus",             # "tus"/"kara_delik"/"matrix"/"wpm_atesi"/"sivi"/"ekolayzer"/"bas_ripple"/"bolunme"/"araba"/"rastgele"/"dalga"/"aurora"/"meteor"/"nefes"/"alev"/"ses_tepki"/"yildiz"
+    "efekt": "tus",             # "tus"/"kara_delik"/"matrix"/"wpm_atesi"/"sivi"/"ekolayzer"/"bas_ripple"/"bolunme"/"araba"/"rastgele"/"dalga"/"aurora"/"meteor"/"nefes"/"alev"/"ses_tepki"/"yildiz"/"disko1"/"disko2"
     "dalga_hizi": 6.0,          # dalganin yayilma hizi (tus/sn)  [sadece dalga efekti]
     "dalga_mesafesi": 6.0,      # dalganin ulastigi azami uzaklik (tus) [sadece dalga efekti]
+    "disko_hizi": 1.0,          # disko renk donus hizi carpani [sadece disko efektleri]
     "parlaklik": 100,           # tus isigi parlakligi, yuzde 5-100
     "mod": "gokkusagi",         # "gokkusagi" ya da "sabit"
     "renk": "#00d4ff",          # sabit mod rengi
@@ -104,6 +108,7 @@ def ayar_temizle(ayar):
         ("fps", 10, 60),
         ("dalga_hizi", 2.0, 14.0),
         ("dalga_mesafesi", 1.0, 12.0),
+        ("disko_hizi", 0.2, 4.0),
     ):
         try:
             v = float(ayar[k])
@@ -116,7 +121,12 @@ def ayar_temizle(ayar):
             ayar[k] = VARSAYILAN[k]
     if ayar["mod"] not in ("gokkusagi", "sabit"):
         ayar["mod"] = VARSAYILAN["mod"]
-    if ayar.get("efekt") not in ("tus", "kara_delik", "matrix", "wpm_atesi", "sivi", "ekolayzer", "bas_ripple", "bolunme", "araba", "rastgele", "dalga", "aurora", "meteor", "nefes", "alev", "ses_tepki", "yildiz"):
+    # Eski adlar: "disko" -> "disko1", "disko_beyaz" -> "disko2"
+    if ayar.get("efekt") == "disko":
+        ayar["efekt"] = "disko1"
+    elif ayar.get("efekt") == "disko_beyaz":
+        ayar["efekt"] = "disko2"
+    if ayar.get("efekt") not in ("tus", "kara_delik", "matrix", "wpm_atesi", "sivi", "ekolayzer", "bas_ripple", "bolunme", "araba", "rastgele", "dalga", "aurora", "meteor", "nefes", "alev", "ses_tepki", "yildiz", "disko1", "disko2"):
         ayar["efekt"] = VARSAYILAN["efekt"]
     ayar["bekleme_acik"] = bool(ayar["bekleme_acik"])
     return ayar
@@ -401,6 +411,48 @@ def _rand(n):
     """Belirli sayidan her seferinde ayni rastgele degeri uretir (0..1)."""
     x = math.sin(n * 127.1 + 311.7) * 43758.5453
     return x - math.floor(x)
+
+
+def disko1_karesi(aktif, simdi, ayar, arr):
+    """Disko 1: her tus farkli renkte ve surekli renk degistirir."""
+    parlaklik = max(0.0, min(1.0, float(ayar["parlaklik"]) / 100.0))
+    hiz = max(0.05, float(ayar.get("disko_hizi", 1.0)))
+    for i in range(MAX_TUS):
+        # Tus indexine gore faz farki -> her tus farkli renk
+        # simdi ile hue doner -> surekli renk degisimi
+        hue = (i * 0.37 + simdi * 0.30 * hiz) % 1.0
+        r, g, b = colorsys.hsv_to_rgb(hue, 1.0, parlaklik)
+        arr[3 * i] = int(r * 255)
+        arr[3 * i + 1] = int(g * 255)
+        arr[3 * i + 2] = int(b * 255)
+    return arr
+
+
+DISKO2_SURE = 5.0  # basilan tusun diskoya devam ettigi sure (sn)
+
+
+def disko2_karesi(aktif, simdi, ayar, arr):
+    """Disko 2: klavye tamamen beyaz; basilan tuslar 5 sn boyunca
+    disko gibi hizli renk degistirir, sonra beyaza doner."""
+    parlaklik = max(0.0, min(1.0, float(ayar["parlaklik"]) / 100.0))
+    hiz = max(0.05, float(ayar.get("disko_hizi", 1.0)))
+    beyaz = int(255 * parlaklik)
+    for i in range(MAX_TUS):
+        arr[3 * i] = beyaz
+        arr[3 * i + 1] = beyaz
+        arr[3 * i + 2] = beyaz
+    for index, (_basla, birak, _renk) in aktif.items():
+        if not (0 <= index < MAX_TUS):
+            continue
+        gecen = 0.0 if birak is None else (simdi - birak)
+        if gecen > DISKO2_SURE:
+            continue  # 5 sn doldu: beyaz kalir
+        hue = (index * 0.37 + simdi * 1.2 * hiz) % 1.0
+        r, g, b = colorsys.hsv_to_rgb(hue, 1.0, parlaklik)
+        arr[3 * index] = int(r * 255)
+        arr[3 * index + 1] = int(g * 255)
+        arr[3 * index + 2] = int(b * 255)
+    return arr
 
 
 def matrix_karesi(aktif, simdi, ayar, arr):
@@ -1182,6 +1234,10 @@ def yildiz_karesi(aktif, simdi, ayar, arr):
 def kare_hesapla(aktif, simdi, ayar):
     """Aktif tuslar icin 132 tusun (R,G,B) degerlerini hesaplar.
     aktif: {index: (baslangic, birakilma_veya_None, (r,g,b))}"""
+    if ayar.get("efekt") == "disko1":
+        return bytes(disko1_karesi(aktif, simdi, ayar, _taban_arr(ayar)))
+    if ayar.get("efekt") == "disko2":
+        return bytes(disko2_karesi(aktif, simdi, ayar, _taban_arr(ayar)))
     if ayar.get("efekt") == "yildiz":
         return bytes(yildiz_karesi(aktif, simdi, ayar, _taban_arr(ayar)))
     if ayar.get("efekt") == "ses_tepki":
@@ -1503,12 +1559,39 @@ class Motor:
         elif self.ses.calisiyor:
             self.ses.durdur()
 
+    def _teshis_yaz(self):
+        """Klavye bulunamadığında bağlı HID cihazlarını hata günlüğüne yazar.
+
+        Şikayetçinin cihaz kimliğini (VID/PID) bize ulaştırmasını sağlar;
+        böylece yeni klavye modeli için profil eklenebilir."""
+        try:
+            from aula_hid import PROFILLER
+            cihazlar = hid_cihazlarini_listele()
+            aula_vidleri = {p["vid"] for p in PROFILLER}
+            satirlar = [
+                "Klavye bulunamadı - teşhis bilgisi",
+                "Bağlı HID arayüzleri (VID/PID/usagePage/usage/ürün):",
+            ]
+            for c in cihazlar:
+                isaret = "  <== AULA CİHAZI (desteklenmiyor)" if c["vid"] in aula_vidleri else ""
+                satirlar.append(
+                    f"  VID_{c['vid']:04X}&PID_{c['pid']:04X} | "
+                    f"usagePage=0x{c['usage_page']:04X} usage={c['usage']} | {c['urun']}{isaret}"
+                )
+            satirlar.append(
+                "Bu listeyi geliştiriciye gönderin (yeni klavye modeli tanıtmak için).")
+            with open(os.path.join(KLASOR, "hata_gunlugu.txt"), "w", encoding="utf-8") as f:
+                f.write("\n".join(satirlar) + "\n")
+        except Exception:
+            pass
+
     def baslat(self):
         if self.calisiyor:
             return True
         if not self.kb.baglan():
             self.durum = "Klavye bulunamadı. Kablo bağlı mı? Aula Hub kapalı mı?"
             self.durum_hata = True
+            self._teshis_yaz()
             return False
         # Bulunan modele gore tus yerlesimini kur (WIN60 HE / WIN68 HE)
         try:
@@ -1629,6 +1712,9 @@ class Motor:
                 omur_sure = max(omur * 3, float(self.ayar.get("dalga_mesafesi", 6.0)) / max(0.5, float(self.ayar.get("dalga_hizi", 6.0))) + 0.8)
             elif self.ayar.get("efekt") == "sivi":
                 omur_sure = max(omur * 3, 3.4)
+            elif self.ayar.get("efekt") == "disko2":
+                # Basılan tuş bırakıldıktan sonra 5 sn disko: kayıt o süre yaşamalı
+                omur_sure = max(omur * 3, DISKO2_SURE + 0.3)
             elif self.ayar.get("efekt") in ("kara_delik", "matrix"):
                 omur_sure = max(omur * 3, 1.4)
             else:
@@ -1703,6 +1789,8 @@ EFEKTLER = [
     ("alev", "Alev", "Titreyen turuncu alevler"),
     ("ses_tepki", "Ses Tepkisi", "Müziğe göre güçlenir"),
     ("yildiz", "Yıldızlı Gece", "Parlayıp sönen yıldızlar"),
+    ("disko1", "Disko 1", "Her tuş farklı renk, sürekli döner"),
+    ("disko2", "Disko 2", "Beyaz zemin, basılan tuş 5 sn disko"),
 ]
 EFEKT_AD = {k: ad for k, ad, _kisa in EFEKTLER}
 
@@ -1813,6 +1901,17 @@ EFEKT_BILGI = {
         "Koyu mavi/mor bir gecede tuşlar arasında rastgele yıldızlar parlar: bazı "
         "tuşlar aniden parlar, sonra yavaşça söner. Her parlamanın rengi farklıdır.",
         ["'Yıldızlı Gece'yi seç ve BAŞLAT'a bas.", "Yıldızların yanıp sönmesini izle."],
+    ),
+    "disko1": (
+        "Klavyedeki her tuş farklı bir renkte yanar ve tüm renkler sürekli döner: "
+        "komşu tuşlar asla aynı renkte değildir, renkler bir disko topu gibi akar.",
+        ["'Disko 1' kartını seç ve BAŞLAT'a bas.", "Renklerin dönüşünü izle; parlaklığı alttan ayarla."],
+    ),
+    "disko2": (
+        "Klavye tamamen beyaz yanar. Bir tuşa bastığında o tuş disko gibi hızlıca "
+        "renk değiştirmeye başlar ve bıraktıktan sonra 5 saniye boyunca devam eder, "
+        "sonra beyaza döner. Birden çok tuş aynı anda diskoda olabilir.",
+        ["'Disko 2'ı seç ve BAŞLAT'a bas.", "Tuşlara bas: bastığın tuşlar 5 sn renk döndürür."],
     ),
 }
 
@@ -1993,6 +2092,16 @@ class Uygulama:
         self.dalga_mesafesi.set(self.ayar.get("dalga_mesafesi", 6.0))
         self.dalga_mesafesi.pack(side="right")
 
+        satir5 = tk.Frame(kart, bg=CARD)
+        self.disko_satiri = satir5
+        tk.Label(satir5, text="Disko hızı:", font=(FONT, 10, "bold"), fg=FG, bg=CARD).pack(side="left")
+        self.disko_hizi = tk.Scale(satir5, from_=0.2, to=4.0, resolution=0.1, orient="horizontal",
+                                   showvalue=True, bg=CARD, fg=FG, troughcolor="#232A42",
+                                   highlightthickness=0, length=220,
+                                   command=self._disko_hizi_degisti)
+        self.disko_hizi.set(self.ayar.get("disko_hizi", 1.0))
+        self.disko_hizi.pack(side="right")
+
         tk.Label(govde, text="Aula Hub kapalıyken kullanın • Klavye USB kabloyla bağlı olsun",
                  font=(FONT, 8), fg=DIM, bg=BG).pack(pady=(10, 0))
 
@@ -2096,6 +2205,12 @@ class Uygulama:
                     satir.pack(fill="x", padx=14, pady=(0, alt_bosluk))
             else:
                 satir.pack_forget()
+        # Disko hizi kaydiricisi sadece disko efektlerinde gorunur
+        if self.ayar.get("efekt") in ("disko1", "disko2"):
+            if not self.disko_satiri.winfo_manager():
+                self.disko_satiri.pack(fill="x", padx=14, pady=(0, 12))
+        else:
+            self.disko_satiri.pack_forget()
         try:
             self.root.update_idletasks()
             self.root.geometry(f"{self.root.winfo_reqwidth()}x{self.root.winfo_reqheight()}")
@@ -2117,6 +2232,10 @@ class Uygulama:
 
     def _dalga_mesafesi_degisti(self, v):
         self.ayar["dalga_mesafesi"] = round(float(v), 2)
+        self._kaydet_planla()
+
+    def _disko_hizi_degisti(self, v):
+        self.ayar["disko_hizi"] = round(float(v), 2)
         self._kaydet_planla()
 
     def _renk_sec(self):

@@ -378,8 +378,19 @@ MINI60HE_PRO_PROFIL = {
     "yerlesim": MINI60_YERLESIM,
 }
 
+F75HE_DONGLE_PROFIL = {
+    "ad": "Aula F75 HE (Dongle)",
+    # Aula Hub cihaz tablosundan dogrulandi: "AULA F75 HE Dongle"
+    # VID=0xC549 PID=0xFEFE usagePage=0xFF60 usage=97
+    "vid": 0xC549, "pid": 0xFEFE,
+    "usage_page": 0xFF60, "usage": 97,
+    "urun": "",
+    "protokol": "hfd",
+    "yerlesim": F75HE_YERLESIM,
+}
+
 HFD_PROFILLER = [
-    F75HE_PROFIL, F75HE2_PROFIL,
+    F75HE_PROFIL, F75HE2_PROFIL, F75HE_DONGLE_PROFIL,
     MINI68HE_PROFIL, MINI68HE_PRO_PROFIL, MINI68HE_MAX_PROFIL,
     MINI60HE_PROFIL, MINI60HE_MAX_PROFIL, MINI60HE_PRO_PROFIL,
 ]
