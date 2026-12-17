@@ -1,5 +1,5 @@
 """
-AULA RGB CONTROL v3.1 - Aula klavyeleri icin on dokuz efekt:
+AULA RGB CONTROL v3.2 - Aula klavyeleri icin on dokuz efekt:
   1) TUS: sadece bastigin tus yanar, birakinca sonerek kaybolur.
   2) KARA DELIK: bastigin tus cekim merkezi olur; cevresindeki isiklar
      halkalar halinde o tusa dogru daralip icine duser, merkezde parlak
@@ -62,6 +62,7 @@ import ctypes.wintypes as wt
 import json
 import math
 import os
+import queue
 import random
 import re
 import sys
@@ -74,8 +75,10 @@ from tkinter import colorchooser
 from aula_hid import (MAX_TUS, MOD_OZEL, AulaWin60, hid_cihazlarini_listele,
                      klavye_bul)
 from ses_motoru import SesMotoru
+from guncelleme import (GuncellemeHatasi, guncelleme_kontrol,
+                        indir_ve_hazirla, guncelleme_baslat)
 
-SURUM = "v3.1"
+SURUM = "v3.2"
 # PyInstaller ile paketlendiginde ayarlar exe'nin yanina yazilsin
 KLASOR = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else os.path.dirname(os.path.abspath(__file__))
 AYAR_DOSYASI = os.path.join(KLASOR, "ayarlar.json")
@@ -2127,9 +2130,19 @@ class Uygulama:
         self.disko_hizi.set(self.ayar.get("disko_hizi", 1.0))
         self.disko_hizi.pack(side="right")
 
-        tk.Label(govde, text="Aula Hub kapalıyken kullanın • Klavye USB kabloyla bağlı olsun",
-                 font=(FONT, 8), fg=DIM, bg=BG).pack(pady=(10, 0))
+        alt_satir = tk.Frame(govde, bg=BG)
+        alt_satir.pack(pady=(10, 0))
+        tk.Label(alt_satir, text="Aula Hub kapalıyken kullanın • Klavye USB kabloyla bağlı olsun",
+                 font=(FONT, 8), fg=DIM, bg=BG).pack()
+        self.guncelleme_dugme = tk.Button(
+            alt_satir, text="⟳ Güncellemeleri Kontrol Et", command=self._guncelleme_penceresi,
+            font=(FONT, 9), bg="#232A42", fg=FG, activebackground="#232A42",
+            activeforeground=FG, relief="flat", padx=10, pady=3, cursor="hand2")
+        self.guncelleme_dugme.pack(pady=(6, 0))
 
+        self._guncelleme_nesil = 0
+        self._guncelleme_win = None
+        self._guncelleme_bilgi = None
         self._gorunum_senkron()
         root.protocol("WM_DELETE_WINDOW", self._kapat)
         root.update_idletasks()
@@ -2292,7 +2305,278 @@ class Uygulama:
         self.durum.config(text=self.motor.durum, fg=renk)
         self.root.after(500, self._durum_guncelle)
 
+    # --- otomatik guncelleme ---
+    def _guncelleme_penceresi(self):
+        if self._guncelleme_win is not None:
+            try:
+                if self._guncelleme_win.winfo_exists():
+                    self._guncelleme_win.lift()
+                    self._guncelleme_win.focus_set()
+                    return
+            except tk.TclError:
+                pass
+        self._guncelleme_nesil += 1
+        nesil = self._guncelleme_nesil
+        self._guncelleme_bilgi = None
+        self._guncelleme_mesgul = False
+        win = tk.Toplevel(self.root)
+        win.title("Güncellemeler")
+        win.configure(bg=BG)
+        win.resizable(False, False)
+        win.transient(self.root)
+        win.protocol("WM_DELETE_WINDOW", lambda: self._guncelleme_kapat(win))
+        self._guncelleme_win = win
+
+        govde = tk.Frame(win, bg=BG)
+        govde.pack(fill="both", expand=True, padx=20, pady=16)
+        tk.Label(govde, text="Güncelleme Merkezi", font=(FONT, 15, "bold"),
+                 fg=ACCENT1, bg=BG, anchor="w").pack(fill="x")
+        tk.Label(govde, text=f"Mevcut sürüm: {SURUM}", font=(FONT, 10),
+                 fg=DIM, bg=BG, anchor="w").pack(fill="x", pady=(2, 8))
+        self._guncelleme_mesaj = tk.Label(
+            govde, text="Kontrol ediliyor...", font=(FONT, 10), fg=FG, bg=BG,
+            wraplength=420, justify="left", anchor="w")
+        self._guncelleme_mesaj.pack(fill="x")
+        self._guncelleme_notlar = tk.Text(
+            govde, height=9, width=56, font=(FONT, 9), bg=CARD, fg=FG,
+            relief="flat", wrap="word", padx=10, pady=8,
+            insertbackground=FG, highlightthickness=1,
+            highlightbackground=KENAR, highlightcolor=KENAR)
+        self._guncelleme_notlar.pack(fill="x", pady=(8, 0))
+        self._guncelleme_notlar.config(state="disabled")
+        self._guncelleme_bar = tk.Canvas(govde, height=8, bg="#232A42",
+                                         highlightthickness=0, bd=0)
+        self._guncelleme_bar.pack(fill="x", pady=(10, 0))
+        self._guncelleme_bar_dolgu = self._guncelleme_bar.create_rectangle(
+            0, 0, 0, 8, fill=ACCENT1, width=0)
+        dugmeler = tk.Frame(govde, bg=BG)
+        dugmeler.pack(fill="x", pady=(14, 0))
+        self._guncelleme_indir_btn = tk.Button(
+            dugmeler, text="İndir ve Güncelle",
+            command=lambda: self._guncelleme_indir(win, nesil),
+            font=(FONT, 10, "bold"), bg=ACCENT2, fg="white",
+            activebackground=ACCENT2, activeforeground="white", relief="flat",
+            padx=16, pady=6, cursor="hand2", state="disabled")
+        self._guncelleme_indir_btn.pack(side="left")
+        self._guncelleme_kontrol_btn = tk.Button(
+            dugmeler, text="Yeniden Kontrol Et",
+            command=lambda: self._guncelleme_kontrol_baslat(win, nesil),
+            font=(FONT, 10), bg="#232A42", fg=FG, activebackground="#232A42",
+            activeforeground=FG, relief="flat", padx=12, pady=6,
+            cursor="hand2", state="disabled")
+        self._guncelleme_kontrol_btn.pack(side="left", padx=(8, 0))
+        tk.Button(dugmeler, text="Kapat", command=lambda: self._guncelleme_kapat(win),
+                  font=(FONT, 10), bg="#232A42", fg=FG, activebackground="#232A42",
+                  activeforeground=FG, relief="flat", padx=12, pady=6,
+                  cursor="hand2").pack(side="right")
+        win.update_idletasks()
+        x = self.root.winfo_rootx() + max(0, (self.root.winfo_width() - win.winfo_reqwidth()) // 2)
+        y = self.root.winfo_rooty() + max(0, (self.root.winfo_height() - win.winfo_reqheight()) // 2)
+        win.geometry(f"+{x}+{y}")
+        self._guncelleme_kontrol_baslat(win, nesil)
+
+    def _guncelleme_mesaj_yaz(self, metin, renk=None):
+        try:
+            if self._guncelleme_win is not None and self._guncelleme_win.winfo_exists():
+                self._guncelleme_mesaj.config(text=metin, fg=renk or FG)
+        except tk.TclError:
+            pass
+
+    def _guncelleme_bar_ayarla(self, oran):
+        try:
+            if self._guncelleme_win is None or not self._guncelleme_win.winfo_exists():
+                return
+            genislik = max(0, self._guncelleme_bar.winfo_width())
+            oran = max(0.0, min(1.0, float(oran)))
+            self._guncelleme_bar.coords(self._guncelleme_bar_dolgu, 0, 0,
+                                        int(genislik * oran), 8)
+        except (tk.TclError, ValueError):
+            pass
+
+    def _guncelleme_kapat(self, win):
+        self._guncelleme_nesil += 1
+        self._guncelleme_win = None
+        try:
+            win.destroy()
+        except tk.TclError:
+            pass
+
+    def _guncelleme_kontrol_baslat(self, win, nesil):
+        if nesil != self._guncelleme_nesil or self._guncelleme_mesgul:
+            return
+        try:
+            if not win.winfo_exists():
+                return
+        except tk.TclError:
+            return
+        self._guncelleme_mesgul = True
+        self._guncelleme_bilgi = None
+        self._guncelleme_indir_btn.config(state="disabled")
+        self._guncelleme_kontrol_btn.config(state="disabled")
+        self._guncelleme_notlar.config(state="normal")
+        self._guncelleme_notlar.delete("1.0", "end")
+        self._guncelleme_notlar.config(state="disabled")
+        self._guncelleme_bar_ayarla(0.0)
+        self._guncelleme_mesaj_yaz("GitHub'daki en son sürüm kontrol ediliyor...", DIM)
+        kuyruk = queue.Queue()
+
+        def isci():
+            try:
+                sonuc = guncelleme_kontrol(SURUM)
+            except GuncellemeHatasi as h:
+                sonuc = {"hata": str(h)}
+            except Exception as e:  # beklenmeyen hata pencereyi kilitlemesin
+                sonuc = {"hata": f"Beklenmeyen hata: {e}"}
+            kuyruk.put(sonuc)
+
+        threading.Thread(target=isci, daemon=True).start()
+        self._guncelleme_bekle(win, nesil, kuyruk, "kontrol", None)
+
+    def _guncelleme_bekle(self, win, nesil, kuyruk, asama, durum):
+        if nesil != self._guncelleme_nesil:
+            return
+        try:
+            if not win.winfo_exists():
+                return
+        except tk.TclError:
+            return
+        try:
+            sonuc = kuyruk.get_nowait()
+        except queue.Empty:
+            if asama == "indirme" and durum is not None:
+                okunan_mb = durum.get("okunan", 0) / (1024 * 1024)
+                toplam = durum.get("toplam", 0)
+                if toplam:
+                    self._guncelleme_bar_ayarla(durum.get("okunan", 0) / toplam)
+                    self._guncelleme_mesaj_yaz(
+                        f"Güncelleme indiriliyor... {okunan_mb:.1f} / "
+                        f"{toplam / (1024 * 1024):.1f} MB", FG)
+                else:
+                    self._guncelleme_mesaj_yaz(
+                        f"Güncelleme indiriliyor... {okunan_mb:.1f} MB", FG)
+            self.root.after(100, lambda: self._guncelleme_bekle(
+                win, nesil, kuyruk, asama, durum))
+            return
+        if asama == "kontrol":
+            self._guncelleme_kontrol_sonucu(win, nesil, sonuc)
+        else:
+            self._guncelleme_indirme_sonucu(win, nesil, sonuc)
+
+    def _guncelleme_kontrol_sonucu(self, win, nesil, sonuc):
+        self._guncelleme_mesgul = False
+        if nesil != self._guncelleme_nesil:
+            return
+        if "hata" in sonuc:
+            self._guncelleme_mesaj_yaz("Kontrol edilemedi: " + sonuc["hata"], HATA)
+            self._guncelleme_kontrol_btn.config(state="normal")
+            return
+        self._guncelleme_bilgi = sonuc
+        yeni = sonuc.get("surum", "?")
+        if not sonuc.get("guncelleme_var"):
+            self._guncelleme_mesaj_yaz(
+                f"Uygulaman güncel! (Mevcut: {SURUM}, en son sürüm: {yeni})", YESIL)
+            self._guncelleme_bar_ayarla(1.0)
+            self._guncelleme_kontrol_btn.config(state="normal")
+            return
+        notlar = sonuc.get("notlar") or "(Sürüm notu yok.)"
+        self._guncelleme_notlar.config(state="normal")
+        self._guncelleme_notlar.delete("1.0", "end")
+        self._guncelleme_notlar.insert("1.0", notlar)
+        self._guncelleme_notlar.config(state="disabled")
+        varlik = sonuc.get("varlik")
+        if not varlik:
+            self._guncelleme_mesaj_yaz(
+                f"Yeni sürüm {yeni} yayında ama indirilebilir paket bulunamadı.\n"
+                f"Elle indirmek için: {sonuc.get('sayfa', '')}", HATA)
+            self._guncelleme_kontrol_btn.config(state="normal")
+            return
+        # Klasore gercekten yazilabiliyor mu? (Program Files vb. icin)
+        try:
+            deneme = os.path.join(KLASOR, ".guncelleme_yazma_testi")
+            with open(deneme, "wb") as f:
+                f.write(b"")
+            os.remove(deneme)
+            yazilabilir = True
+        except OSError:
+            yazilabilir = False
+        if not yazilabilir:
+            self._guncelleme_mesaj_yaz(
+                f"Yeni sürüm {yeni} hazır! Ancak uygulama klasörüne yazma izni yok:\n"
+                f"{KLASOR}\nUygulamayı yönetici olarak çalıştır ya da paketi elle indir:\n"
+                f"{sonuc.get('sayfa', '')}", HATA)
+            self._guncelleme_kontrol_btn.config(state="normal")
+            return
+        self._guncelleme_mesaj_yaz(
+            f"Yeni sürüm hazır: {yeni} (mevcut: {SURUM})\n"
+            "İndir ve Güncelle'ye bas; uygulama kendini güncelleyip yeniden başlayacak.",
+            YESIL)
+        self._guncelleme_indir_btn.config(state="normal")
+        self._guncelleme_kontrol_btn.config(state="normal")
+
+    def _guncelleme_indir(self, win, nesil):
+        bilgi = self._guncelleme_bilgi or {}
+        varlik = bilgi.get("varlik")
+        if not varlik or self._guncelleme_mesgul or nesil != self._guncelleme_nesil:
+            return
+        self._guncelleme_mesgul = True
+        self._guncelleme_indir_btn.config(state="disabled")
+        self._guncelleme_kontrol_btn.config(state="disabled")
+        self._guncelleme_bar_ayarla(0.0)
+        self._guncelleme_mesaj_yaz("Güncelleme indiriliyor...", FG)
+        durum = {"okunan": 0, "toplam": 0}
+        kuyruk = queue.Queue()
+
+        def ilerleme(_oran, okunan, toplam):
+            durum["okunan"] = okunan
+            durum["toplam"] = toplam
+
+        def isci():
+            try:
+                hazirlik = indir_ve_hazirla(varlik, KLASOR, ilerleme=ilerleme)
+                sonuc = {"hazirlik": hazirlik}
+            except GuncellemeHatasi as h:
+                sonuc = {"hata": str(h)}
+            except Exception as e:
+                sonuc = {"hata": f"Beklenmeyen hata: {e}"}
+            kuyruk.put(sonuc)
+
+        threading.Thread(target=isci, daemon=True).start()
+        self._guncelleme_bekle(win, nesil, kuyruk, "indirme", durum)
+
+    def _guncelleme_indirme_sonucu(self, win, nesil, sonuc):
+        if nesil != self._guncelleme_nesil:
+            return
+        if "hata" in sonuc:
+            self._guncelleme_mesgul = False
+            self._guncelleme_mesaj_yaz("Güncelleme yapılamadı: " + sonuc["hata"], HATA)
+            self._guncelleme_indir_btn.config(state="normal")
+            self._guncelleme_kontrol_btn.config(state="normal")
+            return
+        hazirlik = sonuc["hazirlik"]
+        self._guncelleme_bar_ayarla(1.0)
+        self._guncelleme_mesaj_yaz(
+            "Güncelleme indirildi. Uygulama kapanıp yeni sürümle açılacak...", YESIL)
+        self._guncelleme_indir_btn.config(state="disabled")
+        self._guncelleme_kontrol_btn.config(state="disabled")
+        self.root.after(900, lambda: self._guncelleme_uygula(win, nesil, hazirlik))
+
+    def _guncelleme_uygula(self, win, nesil, hazirlik):
+        if nesil != self._guncelleme_nesil:
+            return
+        try:
+            guncelleme_baslat(hazirlik)
+        except GuncellemeHatasi as h:
+            self._guncelleme_mesgul = False
+            self._guncelleme_mesaj_yaz("Güncelleme başlatılamadı: " + str(h), HATA)
+            self._guncelleme_indir_btn.config(state="normal")
+            self._guncelleme_kontrol_btn.config(state="normal")
+            return
+        # Uygulamayi kapat; .bat birkac saniye bekleyip dosyalari degistirecek
+        # ve yeni surumu baslatacak.
+        self._kapat()
+
     def _kapat(self):
+        self._guncelleme_nesil += 1
         try:
             self.motor.durdur()
         finally:

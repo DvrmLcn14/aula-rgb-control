@@ -8,8 +8,22 @@ Aula klavyeleri için Windows RGB kontrol uygulaması. On dokuz canlı efekt:
 
 ## İndir (exe, Python gerekmez)
 
-Releases bölümünden `Aula RGB Control EXE.zip` dosyasını indir, aç ve
-içindeki `AulaRGBControl.exe` dosyasını çalıştır.
+Releases bölümünden `Aula.RGB.Control.EXE.zip` (veya WinRAR ile
+`Aula.RGB.Control.EXE.rar`) dosyasını indir, aç ve içindeki
+`AulaRGBControl.exe` dosyasını çalıştır.
+
+## Güncellemeler (tek tuşla)
+
+Alt kısımdaki **"⟳ Güncellemeleri Kontrol Et"** düğmesine bas: uygulama
+GitHub Releases'e bakar ve yeni sürüm varsa sürüm notlarını gösterir.
+**"İndir ve Güncelle"** deyince güncelleme indirilir, çıkarılır, uygulama
+kapanır, dosyalar değiştirilir ve yeni sürüm otomatik açılır.
+
+- Ayarların (`ayarlar.json`) ve hata günlüğün (`hata_gunlugu.txt`) korunur.
+- ZIP paketi tercih edilir (WinRAR gerekmez); yalnızca RAR varsa WinRAR
+  kurulu olmalıdır.
+- İnternet yoksa ya da GitHub'a ulaşılamazsa pencere bunu açıkça söyler,
+  uygulama çalışmaya devam eder.
 
 ## Kaynaktan çalıştırma
 
