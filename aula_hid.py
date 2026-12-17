@@ -184,13 +184,14 @@ def _urun_adi(h):
 def _rapor_yonu_uygun(profil, out_len, feature_len):
     """Profilin kullandigi tasima icin gerekli rapor yonu var mi?
 
-    ByteTech (duz F75/F87) protokolu Feature Report (HidD_SetFeature)
-    kullanir; bu cihazlarda OutputReportByteLength 0 olabilir. Bu yuzden
-    bytech profilleri icin feature raporu olmasi yeterlidir.
+    ByteTech (duz F75/F87) protokolu yalnizca Feature Report
+    (HidD_SetFeature/GetFeature) kullanir; bu cihazlarda
+    OutputReportByteLength 0 olabilir. Bu yuzden bytech profilleri icin
+    mutlaka feature_len > 0 aranir (output raporu olsa bile ise yaramaz).
     RLW/SparkLink/HFD gibi yazma raporu kullanan ailelerde out_len > 0 sart.
     """
     if profil.get("protokol") == "bytech":
-        return feature_len > 0 or out_len > 0
+        return feature_len > 0
     return out_len > 0
 
 

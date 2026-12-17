@@ -1565,7 +1565,7 @@ class Motor:
         Şikayetçinin cihaz kimliğini (VID/PID) bize ulaştırmasını sağlar;
         böylece yeni klavye modeli için profil eklenebilir."""
         try:
-            from aula_hid import PROFILLER
+            from aula_hid import PROFILLER, _rapor_yonu_uygun
             cihazlar = hid_cihazlarini_listele()
             aula_vidleri = {p["vid"] for p in PROFILLER}
             satirlar = [
@@ -1578,7 +1578,11 @@ class Motor:
                                 and p["usage_page"] == c["usage_page"]
                                 and p["usage"] == c["usage"]), None)
                 if eslesen is not None:
-                    isaret = f"  <== profil: {eslesen['ad']} (eşleşiyor)"
+                    if _rapor_yonu_uygun(eslesen, c.get("out_len", 0), c.get("feature_len", 0)):
+                        isaret = f"  <== profil: {eslesen['ad']} (eşleşiyor)"
+                    else:
+                        isaret = (f"  <== AULA CİHAZI: {eslesen['ad']} profili var "
+                                  "ama rapor türü uygun değil")
                 elif c["vid"] in aula_vidleri:
                     isaret = "  <== AULA CİHAZI (bu arayüz için profil yok)"
                 else:

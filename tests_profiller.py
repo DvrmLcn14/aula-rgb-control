@@ -84,6 +84,11 @@ class TestF75RaporUyumu(unittest.TestCase):
         profil = {"protokol": "bytech"}
         self.assertFalse(_rapor_yonu_uygun(profil, out_len=0, feature_len=0))
 
+    def test_bytech_feature_yoksa_output_yeterli_degil(self):
+        """ByteTech yalnizca Feature Report kullanir; output raporu ise yaramaz."""
+        profil = {"protokol": "bytech"}
+        self.assertFalse(_rapor_yonu_uygun(profil, out_len=64, feature_len=0))
+
     def test_rlw_output_sifirsa_eslesmez(self):
         profil = {"protokol": "rlw"}
         self.assertFalse(_rapor_yonu_uygun(profil, out_len=0, feature_len=519))
