@@ -181,6 +181,19 @@ def _urun_adi(h):
     return ""
 
 
+def _rapor_yonu_uygun(profil, out_len, feature_len):
+    """Profilin kullandigi tasima icin gerekli rapor yonu var mi?
+
+    ByteTech (duz F75/F87) protokolu Feature Report (HidD_SetFeature)
+    kullanir; bu cihazlarda OutputReportByteLength 0 olabilir. Bu yuzden
+    bytech profilleri icin feature raporu olmasi yeterlidir.
+    RLW/SparkLink/HFD gibi yazma raporu kullanan ailelerde out_len > 0 sart.
+    """
+    if profil.get("protokol") == "bytech":
+        return feature_len > 0 or out_len > 0
+    return out_len > 0
+
+
 def cihazlari_bul(profiller=None):
     """Bagli tum desteklenen Aula klavyelerinin renk arayuzlerini bulur.
     Donus: [(profil, yol, out_len, in_len), ...]"""
@@ -232,7 +245,8 @@ def cihazlari_bul(profiller=None):
                 for profil in adaylar:
                     if caps.UsagePage != profil["usage_page"] or caps.Usage != profil["usage"]:
                         continue
-                    if caps.OutputReportByteLength <= 0:
+                    if not _rapor_yonu_uygun(profil, caps.OutputReportByteLength,
+                                             caps.FeatureReportByteLength):
                         continue
                     ipucu = profil.get("urun") or ""
                     if ipucu and ipucu.lower() not in urun.lower():
@@ -258,9 +272,10 @@ def cihaz_yolu_bul(profil=None):
 def hid_cihazlarini_listele():
     """Bagli tum HID arayuzlerini listeler: teshis amacli.
 
-    Donus: [{"vid", "pid", "urun", "usage_page", "usage"}, ...]
+    Donus: [{"vid", "pid", "urun", "usage_page", "usage",
+             "out_len", "feature_len"}, ...]
     "Klavye bulunamadi" sikayetlerinde kullanicinin cihaz kimligini
-    (VID/PID) ogrenmek icin kullanilir.
+    (VID/PID) ve rapor uzunluklarini ogrenmek icin kullanilir.
     """
     sonuc = []
     guid = GUID()
@@ -307,6 +322,8 @@ def hid_cihazlarini_listele():
                     "urun": urun,
                     "usage_page": caps.UsagePage,
                     "usage": caps.Usage,
+                    "out_len": caps.OutputReportByteLength,
+                    "feature_len": caps.FeatureReportByteLength,
                 })
             finally:
                 kernel32.CloseHandle(h)

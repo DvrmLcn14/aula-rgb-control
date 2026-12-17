@@ -1570,13 +1570,24 @@ class Motor:
             aula_vidleri = {p["vid"] for p in PROFILLER}
             satirlar = [
                 "Klavye bulunamadı - teşhis bilgisi",
-                "Bağlı HID arayüzleri (VID/PID/usagePage/usage/ürün):",
+                "Bağlı HID arayüzleri (VID/PID/usagePage/usage/rapor/ürün):",
             ]
             for c in cihazlar:
-                isaret = "  <== AULA CİHAZI (desteklenmiyor)" if c["vid"] in aula_vidleri else ""
+                eslesen = next((p for p in PROFILLER
+                                if p["vid"] == c["vid"] and p["pid"] == c["pid"]
+                                and p["usage_page"] == c["usage_page"]
+                                and p["usage"] == c["usage"]), None)
+                if eslesen is not None:
+                    isaret = f"  <== profil: {eslesen['ad']} (eşleşiyor)"
+                elif c["vid"] in aula_vidleri:
+                    isaret = "  <== AULA CİHAZI (bu arayüz için profil yok)"
+                else:
+                    isaret = ""
                 satirlar.append(
                     f"  VID_{c['vid']:04X}&PID_{c['pid']:04X} | "
-                    f"usagePage=0x{c['usage_page']:04X} usage={c['usage']} | {c['urun']}{isaret}"
+                    f"usagePage=0x{c['usage_page']:04X} usage={c['usage']} | "
+                    f"out={c.get('out_len', 0)} feature={c.get('feature_len', 0)} | "
+                    f"{c['urun']}{isaret}"
                 )
             satirlar.append(
                 "Bu listeyi geliştiriciye gönderin (yeni klavye modeli tanıtmak için).")

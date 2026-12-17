@@ -33,7 +33,7 @@ import unittest
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-from aula_hid import PROFILLER
+from aula_hid import PROFILLER, _rapor_yonu_uygun  # pylint: disable=protected-access
 
 
 def profil_var(profiller, vid, pid):
@@ -70,6 +70,33 @@ class TestProfilListesi(unittest.TestCase):
         anahtarlar = [(p["vid"], p["pid"], p["usage_page"], p["usage"], p.get("urun", ""))
                       for p in PROFILLER]
         self.assertEqual(len(anahtarlar), len(set(anahtarlar)), "Ayni profil iki kez tanimli")
+
+
+class TestF75RaporUyumu(unittest.TestCase):
+    """F75 (ByteTech) Feature Report ile calisir; OutputReportByteLength 0
+    olan arayuz de eslesmelidir (saha: 'F75 profil var ama taninmiyor')."""
+
+    def test_bytech_output_sifir_feature_var_eslesir(self):
+        profil = {"protokol": "bytech"}
+        self.assertTrue(_rapor_yonu_uygun(profil, out_len=0, feature_len=519))
+
+    def test_bytech_iki_rapor_da_yoksa_eslesmez(self):
+        profil = {"protokol": "bytech"}
+        self.assertFalse(_rapor_yonu_uygun(profil, out_len=0, feature_len=0))
+
+    def test_rlw_output_sifirsa_eslesmez(self):
+        profil = {"protokol": "rlw"}
+        self.assertFalse(_rapor_yonu_uygun(profil, out_len=0, feature_len=519))
+        self.assertTrue(_rapor_yonu_uygun(profil, out_len=64, feature_len=0))
+
+    def test_f75_profili_bytech_ve_feature_uyumlu(self):
+        f75 = [p for p in PROFILLER if p["vid"] == 0x258A and p["pid"] == 0x010C]
+        self.assertEqual(len(f75), 1)
+        p = f75[0]
+        self.assertEqual(p["protokol"], "bytech")
+        self.assertEqual(p["usage_page"], 0xFF00)
+        self.assertEqual(p["usage"], 1)
+        self.assertTrue(_rapor_yonu_uygun(p, 0, 519))
 
 
 if __name__ == "__main__":

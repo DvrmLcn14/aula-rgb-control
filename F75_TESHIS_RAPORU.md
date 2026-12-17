@@ -45,3 +45,27 @@ Yanlış VID yüzünden F75 hiçbir zaman eşleşmiyordu.
   dongle `C549:FEFE` (usagePage 0xFF60) - dongle profili ileride eklenebilir.
 - Kullanıcı gerçek F75 ile test edip `hata_gunlugu.txt` gönderirse sonuç
   doğrulanabilir.
+
+## Saha bulgusu (2. tur): VID düzeltmesi sonrası hâlâ tanınmıyordu
+Bir kullanıcının `hata_gunlugu.txt` dosyasında F75 kablolu (`258A:010C`)
+arayüzleri görünüyordu, `usagePage=0xFF00 usage=1` vardı; yani profil
+VID/PID ve usage olarak eşleşiyordu. Buna rağmen "Klavye bulunamadı" dedi.
+
+**Kök neden:** `cihazlari_bul()` her profilde
+`caps.OutputReportByteLength > 0` şartı arıyordu. ByteTech (düz F75/F87)
+protokolü **Feature Report** ile çalışır (`HidD_SetFeature`); bu cihazın
+vendor koleksiyonunda OutputReportByteLength **0** olabildiği için arayüz
+eleniyordu. Teşhis dosyasındaki "desteklenmiyor" etiketi de yalnızca VID'ye
+baktığı için yanıltıcıydı (profil eşleşse bile basılıyordu).
+
+**Düzeltme:**
+- `aula_hid.py`: `_rapor_yonu_uygun(profil, out_len, feature_len)` eklendi;
+  `bytech` profilleri için FeatureReportByteLength > 0 yeterli, diğer
+  ailelerde yine OutputReportByteLength > 0 şartı korunuyor.
+- `hid_cihazlarini_listele()` artık `out_len` ve `feature_len` da döndürüyor.
+- `tus_isigi.py` teşhis dosyası: rapor uzunlukları yazılıyor; profil
+  eşleşen arayüzler "<== profil: ... (eşleşiyor)", Aula VID'li ama
+  eşleşmeyenler "<== AULA CİHAZI (bu arayüz için profil yok)" şeklinde.
+- `tests_profiller.py`: 4 yeni test (Feature Report eşleşmesi, RLW şartı,
+  F75 profili). Toplam 41 test geçiyor.
+- EXE yeniden derlendi, RAR güncellendi ve GitHub Release **v3.1** yayınlandı.
