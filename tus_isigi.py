@@ -1,5 +1,5 @@
 """
-AULA RGB CONTROL v2.9 - Aula klavyeleri icin on dokuz efekt:
+AULA RGB CONTROL v3.1 - Aula klavyeleri icin on dokuz efekt:
   1) TUS: sadece bastigin tus yanar, birakinca sonerek kaybolur.
   2) KARA DELIK: bastigin tus cekim merkezi olur; cevresindeki isiklar
      halkalar halinde o tusa dogru daralip icine duser, merkezde parlak
@@ -75,7 +75,7 @@ from aula_hid import (MAX_TUS, MOD_OZEL, AulaWin60, hid_cihazlarini_listele,
                      klavye_bul)
 from ses_motoru import SesMotoru
 
-SURUM = "v2.9"
+SURUM = "v3.1"
 # PyInstaller ile paketlendiginde ayarlar exe'nin yanina yazilsin
 KLASOR = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else os.path.dirname(os.path.abspath(__file__))
 AYAR_DOSYASI = os.path.join(KLASOR, "ayarlar.json")
@@ -1642,6 +1642,16 @@ class Motor:
         except Exception as e:
             self.durum = f"Hata: {e}"
             self.durum_hata = True
+            try:
+                profil = getattr(self.kb, "profil", {}) or {}
+                with open(os.path.join(KLASOR, "hata_gunlugu.txt"), "a", encoding="utf-8") as f:
+                    f.write("Başlatma hatası: " + str(e) + "\n")
+                    f.write("  model: " + str(profil.get("ad", "?")) + "\n")
+                    f.write("  protokol: " + str(profil.get("protokol", "?")) + "\n")
+                    f.write("  rapor_id: " + str(getattr(self.kb, "_rapor_id", "?")) + "\n")
+                    f.write("  feature_boy: " + str(getattr(self.kb, "_feature_boy", "?")) + "\n")
+            except Exception:
+                pass
             self.dinleyici.durdur()
             self.kb.kapat()
             return False
@@ -1964,7 +1974,7 @@ class Baslik(tk.Canvas):
                              fill=lerp(ACCENT1, ACCENT2, t), anchor="w")
             x += font.measure(ch)
         self.create_text(x + 8, cy + 12, text=SURUM, font=(FONT, 10), fill=DIM, anchor="w")
-        self.create_text(pad, 80, text="Aula klavyeleri için 17 efekt — tek uygulama",
+        self.create_text(pad, 80, text=f"Aula klavyeleri için {len(EFEKTLER)} efekt — tek uygulama",
                          font=(FONT, 9), fill=DIM, anchor="w")
         self.create_line(pad, h - 1, w - pad, h - 1, fill=KENAR)
 

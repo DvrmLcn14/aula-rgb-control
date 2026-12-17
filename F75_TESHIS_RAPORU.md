@@ -69,3 +69,22 @@ baktığı için yanıltıcıydı (profil eşleşse bile basılıyordu).
 - `tests_profiller.py`: 4 yeni test (Feature Report eşleşmesi, RLW şartı,
   F75 profili). Toplam 41 test geçiyor.
 - EXE yeniden derlendi, RAR güncellendi ve GitHub Release **v3.1** yayınlandı.
+
+## Saha bulgusu (3. tur): "Hata: ışık modu ayarlanamadı"
+F75 artık bulunuyor ve bağlanıyordu; ancak `ozel_mod_ac()` başarısız olup
+"ışık modu ayarlanamadı" hatası veriyordu. Aula Hub'ın ByteTech sınıfı
+incelendi:
+- Feature Report tamponu **her zaman 519 bayt** (cihazın bildirdiği süre değil).
+- Doğru `usagePage >= 0xFF00` koleksiyonunun **reportId**'si kullanılır;
+  bu değer HID tanımlayıcısından alınır, genelde 0'dır ama garanti değildir.
+
+**Düzeltme (`bytech_hid.py`):**
+- `_feature_boy = 519` sabit (eski `_feature_boyu_bul` çağrısı kaldırıldı).
+- `baglan()`: tüm aday arayüzleri ve `reportId` 0..8 değerlerini dener;
+  config tablosuna (`132,0,0,1,0,128`) geçerli yanıt (çift 255,255 bulunan)
+  veren arayüz+reportId çiftini kalıcı seçer. Hiçbiri yanıt vermezse eski
+  davranışa düşer.
+- `tus_isigi.py`: başlatma hatası artık `hata_gunlugu.txt`'ye model,
+  protokol, rapor_id ve feature_boy bilgisiyle eklenir; sürüm etiketi
+  **v3.1**, başlık "19 efekt" olarak güncellendi.
+- Test: 42/42 geçti; WIN60 HE regresyonu çalışıyor (config okuma).

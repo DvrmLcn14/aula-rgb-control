@@ -80,22 +80,16 @@ class BytechKlavye:
             kernel32.CloseHandle(h)
         return 519
 
-    def baglan(self):
-        if self.bagli:
-            return True
-        liste = cihazlari_bul([self.profil])
-        if not liste:
-            return False
-        _p, yol, _out_len, _in_len = liste[0]
-        self._feature_boy = self._feature_boyu_bul(yol)
-        h = _ac(yol, GENERIC_R | GENERIC_W)
-        if h is None:
-            h = _ac(yol, GENERIC_W)
-        if h is None:
-            return False
-        self._h = h
-        self.bagli = True
-        # Modeli UUID sorgusuyla belirle (F75 / F87 ayrimi)
+    def _yol_ac(self, yol):
+        """Arayuzu once okuma+yazma, sonra yalniz yazma/okuma ile acmayi dener."""
+        for erisim in (GENERIC_R | GENERIC_W, GENERIC_W, GENERIC_R):
+            h = _ac(yol, erisim)
+            if h is not None:
+                return h
+        return None
+
+    def _model_bul(self):
+        """Modeli UUID sorgusuyla belirle (F75 / F87 ayrimi)."""
         try:
             uuid = self._uuid_oku(timeout=2.0)
             bilgi = BYTECH_MODELLER.get(uuid)
@@ -105,6 +99,52 @@ class BytechKlavye:
                 self.ad = ad
         except Exception:
             pass
+
+    def baglan(self):
+        if self.bagli:
+            return True
+        liste = cihazlari_bul([self.profil])
+        if not liste:
+            return False
+        # Aula Hub'in ByteTech sinifi gibi: sabit 519 bayt feature tamponu
+        # kullanilir. Dogru arayuz ve reportId'yi HID tanimlayicisindan
+        # okumak yerine aday arayuzleri ve 0..8 reportId'lerini deneyip
+        # config tablosuna gecerli yanit vereni seciyoruz. (Saha hatasi:
+        # cihaz bulunuyor ama 'isik modu ayarlanamadi'.)
+        for _p, yol, _out_len, _in_len in liste:
+            h = self._yol_ac(yol)
+            if h is None:
+                continue
+            self._h = h
+            self._feature_boy = 519
+            for rid in range(0, 9):
+                self._rapor_id = rid
+                self.bagli = True
+                try:
+                    a = self._config_ham(timeout=1.0)
+                except Exception:
+                    continue
+                if findSecond255Index(a) == -1:
+                    continue
+                # Bu arayuz + reportId calisiyor: kalici olarak kullan.
+                self._rapor_id = rid
+                self.bagli = True
+                self._model_bul()
+                return True
+            self.bagli = False
+            self._h = None
+            kernel32.CloseHandle(h)
+        # Hicbir reportId yanit vermediyse eski davranisa don: ilk arayuz,
+        # profil report_id'si. Boylece hata mesaji 'Klavye bulunamadi' degil
+        # 'isik modu ayarlanamadi' olarak kalir ve teshis zorlasmaz.
+        h = self._yol_ac(liste[0][1])
+        if h is None:
+            return False
+        self._h = h
+        self.bagli = True
+        self._feature_boy = 519
+        self._rapor_id = self.profil.get("report_id", 0)
+        self._model_bul()
         return True
 
     def kapat(self):
