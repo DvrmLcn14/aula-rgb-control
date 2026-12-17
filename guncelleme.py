@@ -39,6 +39,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.request
 import zipfile
@@ -122,10 +123,14 @@ def guncelleme_kontrol(surum, zaman_asimi=ZAMAN_ASIMI, api_url=API_URL):
     Donus: {"guncelleme_var", "surum", "ad", "notlar", "varlik", "sayfa"}
     Hata: GuncellemeHatasi (kullaniciya gosterilecek Turkce mesajla).
     """
+    # Onbellek kirici parametre: GitHub API yanitlari kisa sure onbellekte
+    # kalabiliyor; yeni cikan surumun hemen gorunmesi icin.
+    ayirac = "&" if "?" in api_url else "?"
     istek = urllib.request.Request(
-        api_url,
+        f"{api_url}{ayirac}_={int(time.time())}",
         headers={"User-Agent": f"AulaRGBControl/{surum}",
-                 "Accept": "application/vnd.github+json"},
+                 "Accept": "application/vnd.github+json",
+                 "Cache-Control": "no-cache"},
     )
     try:
         with urllib.request.urlopen(istek, timeout=zaman_asimi) as yanit:
